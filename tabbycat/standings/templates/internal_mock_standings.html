@@ -1,0 +1,53 @@
+{% extends "standings_base.html" %}
+{% load i18n %}
+
+{% block head-title %}<span class="emoji">🏆</span>{% trans "Individual Mock Standings" %}{% endblock %}
+{% block page-title %}{% trans "Individual Mock Standings" %}{% endblock %}
+{% block page-subtitle %}{% blocktrans trimmed with round=round.name %}as of {{ round }}{% endblocktrans %}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-body">
+    <p class="text-muted mb-3">
+      {% blocktrans trimmed %}
+        Scores are averaged across all speeches for each participant, grouped by email address
+        so the same person is unified across different team memberships.
+        Only substantive speeches from confirmed ballots are included.
+      {% endblocktrans %}
+    </p>
+  </div>
+</div>
+
+<div class="card mt-3">
+  <div class="table-responsive">
+    <table class="table table-hover mb-0">
+      <thead class="thead-light">
+        <tr>
+          <th>{% trans "Rank" %}</th>
+          <th>{% trans "Name" %}</th>
+          <th>{% trans "Avg Score" %}</th>
+          <th>{% trans "Speeches" %}</th>
+          <th>{% trans "Rounds Debated" %}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in standings %}
+          <tr>
+            <td class="text-muted">{{ row.rank }}</td>
+            <td><strong>{{ row.name }}</strong></td>
+            <td><span class="badge badge-primary">{{ row.avg_score }}</span></td>
+            <td>{{ row.total_speeches }}</td>
+            <td class="text-muted">{{ row.rounds }}</td>
+          </tr>
+        {% empty %}
+          <tr>
+            <td colspan="5" class="text-center text-muted py-4">
+              {% trans "No confirmed speaker scores yet." %}
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -82,3 +82,15 @@
   </a>
 
 </div>
+
+<div class="btn-group flex-wrap">
+  <div class="btn btn-outline-secondary disabled">{% trans "Internal Mock" %}</div>
+  <a class="btn btn-outline-secondary {% if internal_mock_standings_nav %}active{% endif %}"
+     href="{% roundurl 'standings-internal-mock' current_round %}">
+    {% trans "Individual Scores" %}
+  </a>
+  <a class="btn btn-outline-secondary {% if internal_mock_participation_nav %}active{% endif %}"
+     href="{% roundurl 'standings-internal-mock-participation' current_round %}">
+    {% trans "Participation" %}
+  </a>
+</div>

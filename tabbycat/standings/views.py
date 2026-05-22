@@ -8,6 +8,7 @@ from django.utils.html import escape, mark_safe
 from django.utils.translation import gettext as _, gettext_lazy
 from django.views.generic.base import TemplateView
 
+from adjallocation.models import DebateAdjudicator
 from adjfeedback.views import BaseFeedbackOverview
 from breakqual.models import BreakCategory
 from motions.models import Motion
@@ -667,6 +668,161 @@ class PublicAdjudicatorsTabView(PublicTabMixin, BaseFeedbackOverview):
             "individual pieces of feedback across all rounds. "
             "<a href='https://tabbycat.readthedocs.io/en/stable/features/adjudicator-feedback.html#how-is-an-adjudicator-s-score-determined'>Read more</a>."))
         return table
+
+
+# ==============================================================================
+# Internal Mock Standings
+# ==============================================================================
+
+class BaseInternalMockSpeakerStandingsView(TemplateView):
+    """Individual speaker leaderboard for internal mocks where participants
+    rotate teams each round. Groups scores by email (when set) so the same
+    person is unified across different team memberships."""
+
+    template_name = 'internal_mock_standings.html'
+    for_public = False
+
+    def _get_rounds(self):
+        return self.tournament.prelim_rounds(until=self.round).order_by('seq')
+
+    def get_standings_data(self):
+        rounds = self._get_rounds()
+        scores_qs = SpeakerScore.objects.filter(
+            ballot_submission__confirmed=True,
+            debate_team__debate__round__in=rounds,
+            ghost=False,
+            position__lte=self.tournament.last_substantive_position,
+        ).values(
+            'score', 'speaker__name', 'speaker__email',
+            'debate_team__debate__round__seq',
+            'debate_team__debate__round__abbreviation',
+        )
+
+        participants = {}
+        for row in scores_qs:
+            key = row['speaker__email'] or row['speaker__name']
+            if key not in participants:
+                participants[key] = {
+                    'name': row['speaker__name'],
+                    'scores': [],
+                    'round_abbrevs': set(),
+                }
+            participants[key]['scores'].append(row['score'])
+            participants[key]['round_abbrevs'].add(row['debate_team__debate__round__abbreviation'])
+
+        result = []
+        for data in participants.values():
+            scores = data['scores']
+            result.append({
+                'name': data['name'],
+                'avg_score': round(sum(scores) / len(scores), 2),
+                'total_speeches': len(scores),
+                'rounds': ', '.join(sorted(data['round_abbrevs'])),
+            })
+        result.sort(key=lambda x: x['avg_score'], reverse=True)
+        for i, row in enumerate(result, 1):
+            row['rank'] = i
+        return result
+
+    def get_context_data(self, **kwargs):
+        kwargs['standings'] = self.get_standings_data()
+        kwargs['round'] = self.round
+        kwargs['for_public'] = self.for_public
+        kwargs['internal_mock_standings_nav'] = True
+        return super().get_context_data(**kwargs)
+
+
+class InternalMockSpeakerStandingsView(AdministratorMixin, RoundMixin, BaseInternalMockSpeakerStandingsView):
+    view_permission = Permission.VIEW_SPEAKERSSTANDINGS
+
+
+class PublicInternalMockSpeakerStandingsView(PublicTabMixin, BaseInternalMockSpeakerStandingsView):
+    public_page_preference = 'speaker_tab_released'
+    for_public = True
+
+
+class BaseInternalMockParticipationView(TemplateView):
+    """Shows who debated vs. adjudicated each round, grouped by email so
+    participants acting as both speaker and adjudicator across rounds appear
+    as one row."""
+
+    template_name = 'internal_mock_participation.html'
+    for_public = False
+
+    def _get_rounds(self):
+        return list(self.tournament.prelim_rounds(until=self.round).order_by('seq'))
+
+    def get_participation_data(self):
+        rounds = self._get_rounds()
+
+        speaking_qs = SpeakerScore.objects.filter(
+            ballot_submission__confirmed=True,
+            debate_team__debate__round__in=rounds,
+            ghost=False,
+        ).values(
+            'speaker__name', 'speaker__email',
+            'debate_team__debate__round__seq',
+        ).distinct()
+
+        adj_qs = DebateAdjudicator.objects.filter(
+            debate__round__in=rounds,
+        ).values(
+            'adjudicator__name', 'adjudicator__email',
+            'debate__round__seq',
+        ).distinct()
+
+        participants = {}
+
+        for row in speaking_qs:
+            key = row['speaker__email'] or row['speaker__name']
+            if key not in participants:
+                participants[key] = {
+                    'name': row['speaker__name'],
+                    'debated_rounds': set(),
+                    'adjudicated_rounds': set(),
+                }
+            participants[key]['debated_rounds'].add(row['debate_team__debate__round__seq'])
+
+        for row in adj_qs:
+            key = row['adjudicator__email'] or row['adjudicator__name']
+            if key not in participants:
+                participants[key] = {
+                    'name': row['adjudicator__name'],
+                    'debated_rounds': set(),
+                    'adjudicated_rounds': set(),
+                }
+            participants[key]['adjudicated_rounds'].add(row['debate__round__seq'])
+
+        result = []
+        for data in participants.values():
+            per_round = []
+            for r in rounds:
+                if r.seq in data['debated_rounds']:
+                    per_round.append('D')
+                elif r.seq in data['adjudicated_rounds']:
+                    per_round.append('A')
+                else:
+                    per_round.append('—')
+            result.append({
+                'name': data['name'],
+                'per_round': per_round,
+                'debates_count': len(data['debated_rounds']),
+                'adj_count': len(data['adjudicated_rounds']),
+            })
+        result.sort(key=lambda x: (-x['debates_count'], -x['adj_count'], x['name']))
+        return result
+
+    def get_context_data(self, **kwargs):
+        kwargs['rounds'] = self._get_rounds()
+        kwargs['participation'] = self.get_participation_data()
+        kwargs['round'] = self.round
+        kwargs['for_public'] = self.for_public
+        kwargs['internal_mock_participation_nav'] = True
+        return super().get_context_data(**kwargs)
+
+
+class InternalMockParticipationView(AdministratorMixin, RoundMixin, BaseInternalMockParticipationView):
+    view_permission = Permission.VIEW_SPEAKERSSTANDINGS
 
 
 # ==============================================================================

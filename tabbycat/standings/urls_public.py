@@ -30,4 +30,8 @@ urlpatterns = [
     path('diversity/',
         views.PublicDiversityStandingsView.as_view(),
         name='standings-public-diversity'),
+
+    path('internal-mock/',
+        views.PublicInternalMockSpeakerStandingsView.as_view(),
+        name='standings-public-internal-mock'),
 ]
